@@ -3,9 +3,9 @@
 
 import * as assert from "assert";
 import * as vscode from "vscode";
-import { run as runSuite } from "./index";
+import { runTests } from "./index";
 
 export function run(): Promise<void> {
     assert.ok((vscode.workspace.workspaceFolders?.length ?? 0) > 1, "Launch configuration tests require a multi-root workspace.");
-    return runSuite("launchConfigurations.test.js");
+    return runTests("launchConfigurations.test.js");
 }
