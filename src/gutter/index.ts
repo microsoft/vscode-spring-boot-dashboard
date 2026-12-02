@@ -1,9 +1,9 @@
 import * as vscode from "vscode";
-import { initSymbols } from "../controllers/SymbolsController";
+import { onDidLoadSymbols } from "../controllers/SymbolsController";
+import { dashboard } from "../global";
 import { StaticBean, StaticEndpoint } from "../models/StaticSymbolTypes";
-import { getBeans, getMappings } from "../models/symbols";
-import { sleep } from "../utils";
-import { protocol2CodeConverter } from "../symbolUtils";
+import { isInFolder } from "../utils";
+import { protocol2CodeConverter, sanitizeFilePath } from "../symbolUtils";
 
 let DECORATION_TYPE_BEAN: vscode.TextEditorDecorationType;
 let DECORATION_TYPE_ENDPOINT: vscode.TextEditorDecorationType;
@@ -14,13 +14,18 @@ function decorateEditor(textEditor: vscode.TextEditor) {
         return;
     }
 
-    const beans = (getBeans(textEditor.document.uri) ?? []).map(b => new StaticBean(b));
-    const mappings = (getMappings(textEditor.document.uri) ?? []).map(m => new StaticEndpoint(m));
-    const beansInCurrentEditor = beans.filter(b => isSameUriString(b.location.uri, textEditor.document.uri));
-    const endpointsInCurrentEditor = mappings.filter(m => isSameUriString(m.location.uri, textEditor.document.uri));
-    if (beansInCurrentEditor.length + endpointsInCurrentEditor.length > 0) {
-        setDecorationOptions(textEditor, beansInCurrentEditor, endpointsInCurrentEditor);
+    const document = textEditor.document;
+    const beans: StaticBean[] = [];
+    const endpoints: StaticEndpoint[] = [];
+    // Only the apps containing the document can hold symbols located in it.
+    for (const app of dashboard.appsProvider.manager.getAppList()) {
+        if (app.symbols && isInFolder(document.uri.fsPath, sanitizeFilePath(app.path))) {
+            beans.push(...app.symbols.beans.filter(b => isSameUriString(b.location.uri, document.uri)).map(b => new StaticBean(b)));
+            endpoints.push(...app.symbols.mappings.filter(m => isSameUriString(m.location.uri, document.uri)).map(m => new StaticEndpoint(m)));
+        }
     }
+    // Also applied when empty, to clear decorations of symbols that are gone.
+    setDecorationOptions(textEditor, beans, endpoints);
 }
 
 export function init(context: vscode.ExtensionContext) {
@@ -36,14 +41,7 @@ export function init(context: vscode.ExtensionContext) {
     disposables.push(vscode.window.onDidChangeVisibleTextEditors((textEditors) => {
         textEditors.forEach(decorateEditor);
     }));
-    disposables.push(vscode.workspace.onDidSaveTextDocument(async (e) => {
-        if (e === vscode.window.activeTextEditor?.document) {
-            // TODO: magic number here because you have to wait STS-LS to update workspace symbols before querying it.
-            await sleep(1000);
-            await initSymbols();
-            decorateEditor(vscode.window.activeTextEditor);
-        }
-    }));
+    disposables.push(onDidLoadSymbols(() => vscode.window.visibleTextEditors.forEach(decorateEditor)));
     vscode.window.visibleTextEditors.forEach(decorateEditor);
 }
 

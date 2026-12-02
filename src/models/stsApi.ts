@@ -185,7 +185,10 @@ export async function requestWorkspaceSymbols(projectPath?: string): Promise<{
 }> {
     let filter = "";
     if (projectPath) {
-        const locationPrefix = vscode.Uri.file(sanitizeFilePath(projectPath)).toString();
+        // Spring Tools matches the prefix against document URIs as a plain string, so
+        // without a trailing slash a project would also match its sibling "<name>-other".
+        const location = vscode.Uri.file(sanitizeFilePath(projectPath)).toString();
+        const locationPrefix = location.endsWith("/") ? location : `${location}/`;
         filter = `locationPrefix:${locationPrefix}?`;
     }
     const beans = await stsApi?.client.sendRequest<lsp.SymbolInformation[]>("workspace/symbol", { "query": `${filter}@+` }) ?? [];

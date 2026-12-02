@@ -3,7 +3,6 @@
 
 import * as vscode from "vscode";
 import { dashboard } from "./global";
-import { requestWorkspaceSymbols } from "./models/stsApi";
 import { ClassPathData, MainClassData } from "./types/jdtls";
 import { excludeTestMainClasses, isActuatorJarFile, isAlive } from "./utils";
 import { BootAppItem } from "./views/items/BootAppItem";
@@ -53,7 +52,11 @@ export class BootApp {
     private _watchdog?: NodeJS.Timeout; // used to watch running process.
 
     public mainClasses: MainClassData[];
-    public symbols: { beans: lsp.SymbolInformation[], mappings: lsp.SymbolInformation[] };
+    /**
+     * The statically indexed beans and mappings of this app, kept up to date by
+     * the symbols controller. Undefined until they have been loaded.
+     */
+    public symbols?: { beans: lsp.SymbolInformation[], mappings: lsp.SymbolInformation[] };
 
     constructor(
         private _path: string,
@@ -61,7 +64,6 @@ export class BootApp {
         private _classpath: ClassPathData,
         private _state: AppState,
     ) {
-        this.getWorkspaceSymbols();
         this.getMainClasses();
     }
 
@@ -220,15 +222,5 @@ export class BootApp {
         const mainClasses = await this.getMainClasses();
         const launchable = await excludeTestMainClasses(mainClasses, this.classpath);
         return launchable.length > 0 ? launchable : mainClasses;
-    }
-
-    /**
-     * getWorkspaceSymbols
-     */
-    public async getWorkspaceSymbols() {
-        if (!this.symbols) {
-            this.symbols = await requestWorkspaceSymbols(this.path);
-        }
-        return this.symbols;
     }
 }

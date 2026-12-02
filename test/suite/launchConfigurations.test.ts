@@ -17,10 +17,6 @@ class LaunchTestApp extends BootApp {
     public async getMainClasses(): Promise<MainClassData[]> {
         return this.mainClasses ?? [];
     }
-
-    public async getWorkspaceSymbols() {
-        return { beans: [], mappings: [] };
-    }
 }
 
 suite("Launch configuration main classes", () => {

@@ -8,7 +8,7 @@ import { ApiManager } from './apiManager';
 import { BootApp } from './BootApp';
 import { getAiKey, getExtensionId, getExtensionVersion, loadPackageInfo } from './contextUtils';
 import { init as initLiveDataController } from './controllers/LiveDataController';
-import { initSymbols } from './controllers/SymbolsController';
+import { loadSymbols } from './controllers/SymbolsController';
 import { dashboard } from './global';
 import { dispose as disposeGutter, init as initGutter } from './gutter';
 import { LocalAppController } from './LocalAppController';
@@ -129,7 +129,7 @@ export async function initializeExtension(_oprationId: string, context: vscode.E
     context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.dashboard.mapping.showDefined", () => mappingsProvider.showAll = false));
     context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.dashboard.bean.showAll", () => beansProvider.showAll = true));
     context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.dashboard.bean.showDefined", () => beansProvider.showAll = false));
-    context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.staticData.refresh", () => initSymbols(0, true)));
+    context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.staticData.refresh", () => loadSymbols(appsProvider.manager.getAppList())));
     context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.dashboard.bean.showDependencies", showDependencies));
     context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.dashboard.bean.showInjectedInto", showInjectedInto));
     context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.dashboard.bean.showHierarchy", showBeanHierarchy));
