@@ -6,8 +6,7 @@ import * as vscode from "vscode";
 import { AppState } from "../../src/BootApp";
 import { dashboard } from "../../src/global";
 import { StaticBean, StaticEndpoint } from "../../src/models/StaticSymbolTypes";
-import { toLocationPrefix } from "../../src/models/stsApi";
-import { sanitizeFilePath } from "../../src/symbolUtils";
+import { isOlderVersion } from "../../src/models/stsApi";
 import { excludeTestMainClasses, isAlive } from "../../src/utils";
 import { Bean } from "../../src/views/beans";
 import { Endpoint } from "../../src/views/mappings";
@@ -19,15 +18,12 @@ suite("Extension Test Suite", () => {
         await setupTestEnv();
     });
 
-    test("Writes location prefixes like Spring Tools writes document URIs on Windows", () => {
-        // As sent by JDT, and as VS Code writes it: drive letter case is kept, the colon is not encoded.
-        assert.strictEqual(toLocationPrefix("file:/D:/a/my%20repo/demo"), "file:///D:/a/my%20repo/demo/");
-        assert.strictEqual(toLocationPrefix("file:///d%3A/a/demo"), "file:///d:/a/demo/");
-    });
-
-    test("Writes location prefixes with the reserved characters Java leaves unencoded", () => {
-        assert.strictEqual(toLocationPrefix("file:///Users/me/a%40b/c%2Bd/e%23f/%C3%BC/"), "file:///Users/me/a@b/c+d/e%23f/%C3%BC/");
-        assert.strictEqual(toLocationPrefix("file:///x/semi%3Bcolon/eq%3Dand%26dollar%24comma%2C"), "file:///x/semi;colon/eq=and&dollar$comma,/");
+    test("Compares Spring Tools versions with the minimum version", () => {
+        assert.ok(isOlderVersion("2.4.1", "2.5.0"));
+        assert.ok(isOlderVersion("1.60.0", "2.5.0"));
+        assert.ok(!isOlderVersion("2.5.0", "2.5.0"));
+        assert.ok(!isOlderVersion("2.5.2026120300", "2.5.0"));
+        assert.ok(!isOlderVersion("3.0.0", "2.5.0"));
     });
 
     test("Can detect the current process", () => {
@@ -209,7 +205,7 @@ suite("Extension Test Suite", () => {
     test("Reloads static beans of a project when its Spring index changes", async () => {
         const [app] = dashboard.appsProvider.manager.getAppList();
         assert.ok(app, "The petclinic app should be known.");
-        const file = vscode.Uri.file(path.join(sanitizeFilePath(app.path), "src", "main", "java", "org", "springframework", "samples", "petclinic", "DashboardTestBean.java"));
+        const file = vscode.Uri.file(path.join(vscode.Uri.parse(app.path).fsPath, "src", "main", "java", "org", "springframework", "samples", "petclinic", "DashboardTestBean.java"));
         const showsBean = async () => {
             const beans = await dashboard.beansProvider.getChildren(app) as StaticBean[] | undefined;
             return !!beans?.some(b => b.id === "dashboardTestBean");
