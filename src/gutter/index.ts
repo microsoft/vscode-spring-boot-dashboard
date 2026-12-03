@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { onDidLoadSymbols } from "../controllers/SymbolsController";
+import { onDidChangeSymbols } from "../controllers/SymbolsController";
 import { dashboard } from "../global";
 import { StaticBean, StaticEndpoint } from "../models/StaticSymbolTypes";
 import { isInFolder } from "../utils";
@@ -41,7 +41,7 @@ export function init(context: vscode.ExtensionContext) {
     disposables.push(vscode.window.onDidChangeVisibleTextEditors((textEditors) => {
         textEditors.forEach(decorateEditor);
     }));
-    disposables.push(onDidLoadSymbols(() => vscode.window.visibleTextEditors.forEach(decorateEditor)));
+    disposables.push(onDidChangeSymbols(() => vscode.window.visibleTextEditors.forEach(decorateEditor)));
     vscode.window.visibleTextEditors.forEach(decorateEditor);
 }
 

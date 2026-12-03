@@ -7,12 +7,12 @@ import { dashboard } from "../global";
 import { initialize, requestWorkspaceSymbols } from "../models/stsApi";
 import { IndexUpdatedPayload } from "../types/sts-api";
 
-const onDidLoadSymbolsEmitter = new vscode.EventEmitter<BootApp>();
+const onDidChangeSymbolsEmitter = new vscode.EventEmitter<BootApp>();
 
 /**
- * Fires after the symbols of an app have been (re)loaded.
+ * Fires after the symbols of an app have been (re)loaded or removed.
  */
-export const onDidLoadSymbols = onDidLoadSymbolsEmitter.event;
+export const onDidChangeSymbols = onDidChangeSymbolsEmitter.event;
 
 const pending = new Set<BootApp>();
 let loading = false;
@@ -40,6 +40,7 @@ export function removeSymbols(app: BootApp) {
     app.symbols = undefined;
     dashboard.beansProvider.removeStatic(app);
     dashboard.mappingsProvider.removeStatic(app);
+    onDidChangeSymbolsEmitter.fire(app);
 }
 
 async function loadPending() {
@@ -56,7 +57,7 @@ async function loadPending() {
                     app.symbols = symbols;
                     dashboard.beansProvider.refreshStatic(app, symbols.beans);
                     dashboard.mappingsProvider.refreshStatic(app, symbols.mappings);
-                    onDidLoadSymbolsEmitter.fire(app);
+                    onDidChangeSymbolsEmitter.fire(app);
                 }
             } catch (error) {
                 console.warn(`Failed to load symbols of ${app.name}.`, error);
@@ -72,11 +73,14 @@ async function loadPending() {
 /**
  * Connects to Spring Tools and subscribes to index updates, once. This happens before
  * the first request, so that an app whose index is not built yet when it is loaded
- * gets loaded again as soon as it is.
+ * gets loaded again as soon as it is. A failed attempt is retried by the next load.
  */
 function connect(): Promise<void> {
     connected ??= initialize().then(sts => {
         sts.getSpringIndex?.().onSpringIndexUpdated(onIndexUpdated);
+    }, error => {
+        connected = undefined;
+        throw error;
     });
     return connected;
 }

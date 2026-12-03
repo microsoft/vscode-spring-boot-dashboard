@@ -153,8 +153,11 @@ suite("Extension Test Suite", () => {
             rootBean = await dashboard.beansProvider.getChildren();
         }
         assert.strictEqual(rootBean.length, 1, "There should be 1 project node in bean explorer.");
+        // The project shows up before its index is built, its beans follow with an index update.
+        const beanRoot = rootBean[0];
+        await waitUntil(async () => !!(await dashboard.beansProvider.getChildren(beanRoot))?.length, "The project should show static beans once it is indexed.");
         // verify beans list
-        const beans = await dashboard.beansProvider.getChildren(rootBean[0]);
+        const beans = await dashboard.beansProvider.getChildren(beanRoot);
         assert.strictEqual(beans?.length, 12, "There should be 12 static beans in total.");
         // verify bean name
         const bean0 = beans[0] as Bean;
@@ -174,8 +177,10 @@ suite("Extension Test Suite", () => {
             rootMap = await dashboard.mappingsProvider.getChildren();
         }
         assert.strictEqual(rootMap.length, 1, "There should be 1 project node in mapping explorer.");
+        const mapRoot = rootMap[0];
+        await waitUntil(async () => !!(await dashboard.mappingsProvider.getChildren(mapRoot))?.length, "The project should show static mappings once it is indexed.");
         // verify maps list
-        const maps = await dashboard.mappingsProvider.getChildren(rootMap[0]);
+        const maps = await dashboard.mappingsProvider.getChildren(mapRoot);
         assert.strictEqual(maps?.length, 17, "There should be 17 static mappings in total.");
         // verify map name
         const map1 = maps[1] as StaticEndpoint;
