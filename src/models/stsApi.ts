@@ -6,7 +6,6 @@ import * as os from "os";
 import * as path from 'path';
 import { promisify } from "util";
 import * as vscode from 'vscode';
-import { sanitizeFilePath } from "../symbolUtils";
 import { ExtensionAPI } from "../types/sts-api";
 import * as lsp from "vscode-languageclient";
 
@@ -179,18 +178,33 @@ async function getJreHome() {
     return javaExt.exports.javaRequirement?.tooling_jre;
 }
 
+/**
+ * The `locationPrefix:` for a project location URI, in the form in which Spring Tools
+ * writes document URIs: Java's `new URI("file", "", path, null).toASCIIString()`.
+ *
+ * Spring Tools matches the prefix against them as a plain string. VS Code writes URIs
+ * differently, e.g. `file:///d%3A/...` instead of `file:///D:/...` on Windows, so its own
+ * URIs would match nothing. The drive letter is kept as given, because the location and
+ * the document URIs both come from the project location in JDT.
+ *
+ * The trailing slash keeps a project from also matching a sibling "<name>-other".
+ *
+ * TODO: Remove once Spring Tools compares the prefix as a path rather than a string.
+ */
+export function toLocationPrefix(location: string): string {
+    const path = vscode.Uri.parse(location).path
+        .split("/")
+        // Java leaves these reserved characters unencoded in a path.
+        .map(segment => encodeURIComponent(segment).replace(/%(3A|3B|40|26|3D|2B|24|2C)/gi, decodeURIComponent))
+        .join("/");
+    return `file://${path.endsWith("/") ? path : `${path}/`}`;
+}
+
 export async function requestWorkspaceSymbols(projectPath?: string): Promise<{
     beans: lsp.SymbolInformation[],
     mappings: lsp.SymbolInformation[]
 }> {
-    let filter = "";
-    if (projectPath) {
-        // Spring Tools matches the prefix against document URIs as a plain string, so
-        // without a trailing slash a project would also match its sibling "<name>-other".
-        const location = vscode.Uri.file(sanitizeFilePath(projectPath)).toString();
-        const locationPrefix = location.endsWith("/") ? location : `${location}/`;
-        filter = `locationPrefix:${locationPrefix}?`;
-    }
+    const filter = projectPath ? `locationPrefix:${toLocationPrefix(projectPath)}?` : "";
     const beans = await stsApi?.client.sendRequest<lsp.SymbolInformation[]>("workspace/symbol", { "query": `${filter}@+` }) ?? [];
     const mappings = await stsApi?.client.sendRequest<lsp.SymbolInformation[]>("workspace/symbol", { "query": `${filter}@/` }) ?? [];
 
