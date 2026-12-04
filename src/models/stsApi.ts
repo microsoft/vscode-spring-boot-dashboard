@@ -19,6 +19,9 @@ export let stsApi: ExtensionAPI | undefined;
  */
 export const MIN_STS_VERSION = "2.5.0";
 
+// A failed activation is retried, but the version warning should only be shown once.
+let versionWarningShown = false;
+
 export async function initialize(): Promise<ExtensionAPI> {
     if (stsApi === undefined) {
         const stsExt = vscode.extensions.getExtension<ExtensionAPI>("vmware.vscode-spring-boot");
@@ -26,7 +29,8 @@ export async function initialize(): Promise<ExtensionAPI> {
             throw new Error("Extension vmware.vscode-spring-boot not enabled.");
         }
         const version: string = stsExt.packageJSON.version;
-        if (isOlderVersion(version, MIN_STS_VERSION)) {
+        if (isOlderVersion(version, MIN_STS_VERSION) && !versionWarningShown) {
+            versionWarningShown = true;
             // Live data keeps working, so this does not stop the dashboard.
             vscode.window.showErrorMessage(`Spring Boot Dashboard requires Spring Boot Tools ${MIN_STS_VERSION} or newer to show static beans and endpoints, but ${version} is installed.`);
         }
