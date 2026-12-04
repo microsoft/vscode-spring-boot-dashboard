@@ -7,8 +7,7 @@ import * as path from 'path';
 import * as uuid from 'uuid';
 import * as vscode from 'vscode';
 import { DebugSession } from "vscode";
-import { initSymbols } from "./controllers/SymbolsController";
-import { dashboard } from "./global";
+import { loadSymbols, removeSymbols } from "./controllers/SymbolsController";
 import { ExtensionAPI } from "./types/javaExtensionApi";
 import { ClassPathData, MainClassData } from "./types/jdtls";
 import { sleep } from "./utils";
@@ -92,27 +91,22 @@ export class LocalAppManager {
         const callbackId = uuid.v4();
 
         vscode.commands.registerCommand(callbackId, (location: string, name: string, isDeleted: boolean, entries: ClassPathData) => {
-            if (isDeleted) {
-                this._boot_projects.delete(location);
-            } else {
-                if (entries && isBootAppClasspath(entries)) {
-                    const current: BootApp | undefined = this._boot_projects.get(location);
-                    if (current) {
-                        current.name = name;
-                        current.classpath = entries;
-                    } else {
-                        this._boot_projects.set(location, new BootApp(location, name, entries, AppState.INACTIVE));
-                    }
+            const current: BootApp | undefined = this._boot_projects.get(location);
+            if (!isDeleted && entries && isBootAppClasspath(entries)) {
+                if (current) {
+                    current.name = name;
+                    current.classpath = entries;
                 } else {
-                    this._boot_projects.delete(location);
+                    const app = new BootApp(location, name, entries, AppState.INACTIVE);
+                    this._boot_projects.set(location, app);
+                    // Later changes to its symbols are signaled by Spring index updates.
+                    loadSymbols([app]);
                 }
+            } else if (current) {
+                this._boot_projects.delete(location);
+                removeSymbols(current);
             }
             this.fireDidChangeApps(undefined);
-            // update workspace symbols for beans/mappings
-            initSymbols(5000).then(() => {
-                dashboard.beansProvider.refresh(undefined);
-                dashboard.mappingsProvider.refresh(undefined);
-            });
         });
 
         async function registerClasspathListener(): Promise<void> {

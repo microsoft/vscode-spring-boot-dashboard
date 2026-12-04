@@ -5,7 +5,7 @@ import * as assert from "assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { run } from "./suite/index";
+import { runTests } from "./suite/index";
 
 async function main(): Promise<void> {
     const fixtures = fs.mkdtempSync(path.join(os.tmpdir(), "dashboard-runner-"));
@@ -21,9 +21,9 @@ async function main(): Promise<void> {
         fs.writeFileSync(failing, `suite("runner failure reporting", () => {
             test("reports failures", () => { throw new Error("expected fixture failure"); });
         });`);
-        await run(passing.replace(/\\/g, "/"));
+        await runTests(passing.replace(/\\/g, "/"));
         assert.strictEqual(fs.readFileSync(marker, "utf8"), "executed");
-        await assert.rejects(run(failing.replace(/\\/g, "/")), /1 tests failed\./);
+        await assert.rejects(runTests(failing.replace(/\\/g, "/")), /1 tests failed\./);
     } finally {
         fs.rmSync(fixtures, { recursive: true, force: true });
     }

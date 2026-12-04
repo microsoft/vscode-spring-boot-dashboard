@@ -4,14 +4,13 @@ import * as assert from "assert";
 import * as path from "path";
 import * as vscode from "vscode";
 import { AppState } from "../../src/BootApp";
-import { initSymbols } from "../../src/controllers/SymbolsController";
 import { dashboard } from "../../src/global";
-import { StaticEndpoint } from "../../src/models/StaticSymbolTypes";
-import { symbolsOfProject } from "../../src/models/symbols";
+import { StaticBean, StaticEndpoint } from "../../src/models/StaticSymbolTypes";
+import { toLocationPrefix } from "../../src/models/stsApi";
+import { sanitizeFilePath } from "../../src/symbolUtils";
 import { excludeTestMainClasses, isAlive } from "../../src/utils";
 import { Bean } from "../../src/views/beans";
 import { Endpoint } from "../../src/views/mappings";
-import * as lsp from "vscode-languageclient";
 import { setupTestEnv, sleep } from "../utils";
 
 suite("Extension Test Suite", () => {
@@ -20,63 +19,15 @@ suite("Extension Test Suite", () => {
         await setupTestEnv();
     });
 
-    test("Attributes static symbols by source folder when the project lives elsewhere", () => {
-        const sourceFolder = path.resolve("repository", "service", "src", "main", "java");
-        const projectLocation = vscode.Uri.file(path.resolve("workspaceStorage", "jdt_ws", "service")).toString();
-        const inside = symbolAt(path.join(sourceFolder, "example", "Service.java"), "@+ 'service'");
-        const outside = symbolAt(path.resolve("repository", "other", "src", "main", "java", "Other.java"), "@+ 'other'");
-        const classpath = {
-            entries: [{
-                kind: "source",
-                path: sourceFolder,
-                outputFolder: "",
-                sourceContainerUrl: "",
-                javadocContainerUrl: "",
-                isSystem: false,
-                isTest: false
-            }]
-        };
-
-        assert.deepStrictEqual(
-            symbolsOfProject([inside, outside], projectLocation, classpath).map(s => s.name),
-            ["@+ 'service'"]
-        );
+    test("Writes location prefixes like Spring Tools writes document URIs on Windows", () => {
+        // As sent by JDT, and as VS Code writes it: drive letter case is kept, the colon is not encoded.
+        assert.strictEqual(toLocationPrefix("file:/D:/a/my%20repo/demo"), "file:///D:/a/my%20repo/demo/");
+        assert.strictEqual(toLocationPrefix("file:///d%3A/a/demo"), "file:///d:/a/demo/");
     });
 
-    test("Falls back to the project location when the classpath names no source folder", () => {
-        const projectFolder = path.resolve("repository", "service");
-        // Like app.path, the location is a URI, not a file system path.
-        const projectLocation = vscode.Uri.file(projectFolder).toString();
-        const inside = symbolAt(path.join(projectFolder, "src", "main", "java", "Service.java"), "@+ 'service'");
-        const outside = symbolAt(path.resolve("repository", "other", "Other.java"), "@+ 'other'");
-
-        assert.deepStrictEqual(
-            symbolsOfProject([inside, outside], projectLocation, { entries: [] }).map(s => s.name),
-            ["@+ 'service'"]
-        );
-    });
-
-    test("Attributes static symbols by source folders with '#' in their path", () => {
-        const sourceFolder = path.resolve("repository", "service#1", "src", "main", "java");
-        const projectLocation = vscode.Uri.file(path.resolve("workspaceStorage", "jdt_ws", "service#1")).toString();
-        const inside = symbolAt(path.join(sourceFolder, "example", "Service.java"), "@+ 'service'");
-        const sibling = symbolAt(path.resolve("repository", "service", "src", "main", "java", "Other.java"), "@+ 'other'");
-        const classpath = {
-            entries: [{
-                kind: "source",
-                path: sourceFolder,
-                outputFolder: "",
-                sourceContainerUrl: "",
-                javadocContainerUrl: "",
-                isSystem: false,
-                isTest: false
-            }]
-        };
-
-        assert.deepStrictEqual(
-            symbolsOfProject([inside, sibling], projectLocation, classpath).map(s => s.name),
-            ["@+ 'service'"]
-        );
+    test("Writes location prefixes with the reserved characters Java leaves unencoded", () => {
+        assert.strictEqual(toLocationPrefix("file:///Users/me/a%40b/c%2Bd/e%23f/%C3%BC/"), "file:///Users/me/a@b/c+d/e%23f/%C3%BC/");
+        assert.strictEqual(toLocationPrefix("file:///x/semi%3Bcolon/eq%3Dand%26dollar%24comma%2C"), "file:///x/semi;colon/eq=and&dollar$comma,/");
     });
 
     test("Can detect the current process", () => {
@@ -207,11 +158,6 @@ suite("Extension Test Suite", () => {
         await vscode.commands.executeCommand("spring.apps.focus");
         console.log("dashboard.apps focused.");
 
-        // workaround for https://github.com/microsoft/vscode-spring-boot-dashboard/issues/195
-        console.log("init symbols...");
-        await initSymbols();
-        console.log("symbols inited.");
-
         let rootBean = await dashboard.beansProvider.getChildren();
         while (!rootBean || rootBean.length === 0) {
             console.log("trying to get root project item in beans view");
@@ -219,8 +165,11 @@ suite("Extension Test Suite", () => {
             rootBean = await dashboard.beansProvider.getChildren();
         }
         assert.strictEqual(rootBean.length, 1, "There should be 1 project node in bean explorer.");
+        // The project shows up before its index is built, its beans follow with an index update.
+        const beanRoot = rootBean[0];
+        await waitUntil(async () => !!(await dashboard.beansProvider.getChildren(beanRoot))?.length, "The project should show static beans once it is indexed.");
         // verify beans list
-        const beans = await dashboard.beansProvider.getChildren(rootBean[0]);
+        const beans = await dashboard.beansProvider.getChildren(beanRoot);
         assert.strictEqual(beans?.length, 12, "There should be 12 static beans in total.");
         // verify bean name
         const bean0 = beans[0] as Bean;
@@ -240,8 +189,10 @@ suite("Extension Test Suite", () => {
             rootMap = await dashboard.mappingsProvider.getChildren();
         }
         assert.strictEqual(rootMap.length, 1, "There should be 1 project node in mapping explorer.");
+        const mapRoot = rootMap[0];
+        await waitUntil(async () => !!(await dashboard.mappingsProvider.getChildren(mapRoot))?.length, "The project should show static mappings once it is indexed.");
         // verify maps list
-        const maps = await dashboard.mappingsProvider.getChildren(rootMap[0]);
+        const maps = await dashboard.mappingsProvider.getChildren(mapRoot);
         assert.strictEqual(maps?.length, 17, "There should be 17 static mappings in total.");
         // verify map name
         const map1 = maps[1] as StaticEndpoint;
@@ -253,6 +204,26 @@ suite("Extension Test Suite", () => {
         assert.ok(openedEditor?.document.fileName.endsWith("CrashController.java"), "CrashController.java are opened.");
         assert.strictEqual(openedEditor?.selection.anchor.line, 30, "The definition of CrashController should be at line 30.");
         assert.strictEqual(openedEditor?.selection.anchor.character, 1, "The definition of CrashController should be at character 1.");
+    }).timeout(300 * 1000 /** ms */);
+
+    test("Reloads static beans of a project when its Spring index changes", async () => {
+        const [app] = dashboard.appsProvider.manager.getAppList();
+        assert.ok(app, "The petclinic app should be known.");
+        const file = vscode.Uri.file(path.join(sanitizeFilePath(app.path), "src", "main", "java", "org", "springframework", "samples", "petclinic", "DashboardTestBean.java"));
+        const showsBean = async () => {
+            const beans = await dashboard.beansProvider.getChildren(app) as StaticBean[] | undefined;
+            return !!beans?.some(b => b.id === "dashboardTestBean");
+        };
+
+        await vscode.workspace.fs.writeFile(file, Buffer.from(
+            "package org.springframework.samples.petclinic;\n\n@org.springframework.stereotype.Component\npublic class DashboardTestBean {\n}\n"
+        ));
+        try {
+            await waitUntil(showsBean, "The added bean should show up without a manual refresh.");
+        } finally {
+            await vscode.workspace.fs.delete(file);
+        }
+        await waitUntil(async () => !(await showsBean()), "The removed bean should disappear without a manual refresh.");
     }).timeout(300 * 1000 /** ms */);
 
     test("Should not offer main classes from test source folders", async () => {
@@ -382,13 +353,10 @@ suite("Extension Test Suite", () => {
     }).timeout(300 * 1000 /** ms */);
 });
 
-function symbolAt(filePath: string, name: string): lsp.SymbolInformation {
-    return {
-        name,
-        kind: lsp.SymbolKind.Class,
-        location: {
-            uri: vscode.Uri.file(filePath).toString(),
-            range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } }
-        }
-    };
+async function waitUntil(condition: () => Promise<boolean>, message: string, timeoutMs = 120 * 1000) {
+    const deadline = Date.now() + timeoutMs;
+    while (!(await condition())) {
+        assert.ok(Date.now() < deadline, message);
+        await sleep(1000);
+    }
 }

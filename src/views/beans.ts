@@ -3,7 +3,6 @@
 
 import * as vscode from "vscode";
 import { BootApp } from "../BootApp";
-import { initSymbols } from "../controllers/SymbolsController";
 import { LiveProcess } from "../models/liveProcess";
 import { StaticBean } from "../models/StaticSymbolTypes";
 import { getBeanDetail, getUrlOfBeanType } from "../models/stsApi";
@@ -139,9 +138,6 @@ export class BeansDataProvider implements vscode.TreeDataProvider<TreeData> {
             // update context key
             vscode.commands.executeCommand("setContext", "spring.beans:hasLiveProcess", liveProcesses.length > 0);
 
-            // Workaround to force update symbols info in case STS previous returns broken data.
-            await initSymbols(5000);
-
             const staticApps = Array.from(this.staticData.keys());
             const appsWithoutLiveProcess = staticApps.filter(app => !liveProcesses.find(lp => lp.appName === app.name));
             ret.push(...appsWithoutLiveProcess);
@@ -213,13 +209,15 @@ export class BeansDataProvider implements vscode.TreeDataProvider<TreeData> {
     }
 
     public refreshStatic(app: BootApp, beansRaw: SymbolInformation[]) {
-        this.updateStaticData(app, beansRaw);
+        const beans = beansRaw.map(raw => new StaticBean(raw)).sort((a, b) => a.id.localeCompare(b.id));
+        this.staticData.set(app, beans);
         this.onDidRefreshBeans.fire(undefined);
     }
 
-    public updateStaticData(app: BootApp, beansRaw: SymbolInformation[]) {
-        const mappings = beansRaw.map(raw => new StaticBean(raw)).sort((a, b) => a.id.localeCompare(b.id));
-        this.staticData.set(app, mappings);
+    public removeStatic(app: BootApp) {
+        if (this.staticData.delete(app)) {
+            this.onDidRefreshBeans.fire(undefined);
+        }
     }
 
     public getBeanBySymbol(symbolLike: {
