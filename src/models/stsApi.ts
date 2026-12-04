@@ -197,6 +197,12 @@ export async function requestWorkspaceSymbols(projectName: string): Promise<{
     beans: lsp.SymbolInformation[],
     mappings: lsp.SymbolInformation[]
 }> {
+    // Spring Tools ends the project name at the first "?" and has no way to escape it, so
+    // such a name would be cut short and match another project, or none.
+    if (projectName.includes("?")) {
+        console.warn(`Cannot request the static symbols of project "${projectName}": Spring Tools does not support "?" in project names.`);
+        return { beans: [], mappings: [] };
+    }
     const filter = `projectName:${projectName}?`;
     const beans = await stsApi?.client.sendRequest<lsp.SymbolInformation[]>("workspace/symbol", { "query": `${filter}@+` }) ?? [];
     const mappings = await stsApi?.client.sendRequest<lsp.SymbolInformation[]>("workspace/symbol", { "query": `${filter}@/` }) ?? [];
