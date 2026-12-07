@@ -8,12 +8,11 @@ import { ApiManager } from './apiManager';
 import { BootApp } from './BootApp';
 import { getAiKey, getExtensionId, getExtensionVersion, loadPackageInfo } from './contextUtils';
 import { init as initLiveDataController } from './controllers/LiveDataController';
-import { initSymbols } from './controllers/SymbolsController';
+import { loadSymbols } from './controllers/SymbolsController';
 import { dashboard } from './global';
 import { dispose as disposeGutter, init as initGutter } from './gutter';
 import { LocalAppController } from './LocalAppController';
 import { LocalAppManager } from './LocalAppManager';
-import { requestWorkspaceSymbols } from './models/stsApi';
 import { navigateToLocation } from './models/symbols';
 import { showBeanHierarchy, showDependencies, showInjectedInto } from './references-view';
 import { connectRemoteApp, disconnectRemoteApp, RemoteAppManager } from './RemoteAppManager';
@@ -129,7 +128,7 @@ export async function initializeExtension(_oprationId: string, context: vscode.E
     context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.dashboard.mapping.showDefined", () => mappingsProvider.showAll = false));
     context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.dashboard.bean.showAll", () => beansProvider.showAll = true));
     context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.dashboard.bean.showDefined", () => beansProvider.showAll = false));
-    context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.staticData.refresh", () => initSymbols(0, true)));
+    context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.staticData.refresh", () => loadSymbols(appsProvider.manager.getAppList())));
     context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.dashboard.bean.showDependencies", showDependencies));
     context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.dashboard.bean.showInjectedInto", showInjectedInto));
     context.subscriptions.push(instrumentOperationAsVsCodeCommand("spring.dashboard.bean.showHierarchy", showBeanHierarchy));
@@ -168,7 +167,6 @@ export async function initializeExtension(_oprationId: string, context: vscode.E
 
     // console.log
     context.subscriptions.push(vscode.commands.registerCommand("_spring.console.log", console.log));
-    context.subscriptions.push(vscode.commands.registerCommand("_spring.symbols", requestWorkspaceSymbols));
 
     // memory view
     const memoryViewProvider = new MemoryViewProvider(context);

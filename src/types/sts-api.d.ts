@@ -55,6 +55,26 @@ export interface ExtensionAPI {
      * Returns a list of processKeys.
      */
     readonly listConnectedProcesses: () => Promise<(LiveProcessPayload | string)[]>;
+
+    /**
+     * Access to the Spring index. Not available in older versions of Spring Tools.
+     */
+    readonly getSpringIndex?: () => SpringIndex;
+}
+
+export interface SpringIndex {
+    /**
+     * An event which fires when the index of some projects has been created or updated.
+     */
+    readonly onSpringIndexUpdated: Event<IndexUpdatedPayload>;
+}
+
+export interface IndexUpdatedPayload {
+    /**
+     * Names of the projects whose index has changed. The dashboard, like the Spring
+     * Tools structure view, treats an empty or missing list as all projects.
+     */
+    affectedProjects?: string[];
 }
 
 interface LiveProcessDataQuery {

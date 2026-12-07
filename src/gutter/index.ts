@@ -1,8 +1,9 @@
 import * as vscode from "vscode";
-import { initSymbols } from "../controllers/SymbolsController";
+import * as lsp from "vscode-languageclient";
+import { BootApp } from "../BootApp";
+import { onDidChangeSymbols } from "../controllers/SymbolsController";
+import { dashboard } from "../global";
 import { StaticBean, StaticEndpoint } from "../models/StaticSymbolTypes";
-import { getBeans, getMappings } from "../models/symbols";
-import { sleep } from "../utils";
 import { protocol2CodeConverter } from "../symbolUtils";
 
 let DECORATION_TYPE_BEAN: vscode.TextEditorDecorationType;
@@ -14,13 +15,62 @@ function decorateEditor(textEditor: vscode.TextEditor) {
         return;
     }
 
-    const beans = (getBeans(textEditor.document.uri) ?? []).map(b => new StaticBean(b));
-    const mappings = (getMappings(textEditor.document.uri) ?? []).map(m => new StaticEndpoint(m));
-    const beansInCurrentEditor = beans.filter(b => isSameUriString(b.location.uri, textEditor.document.uri));
-    const endpointsInCurrentEditor = mappings.filter(m => isSameUriString(m.location.uri, textEditor.document.uri));
-    if (beansInCurrentEditor.length + endpointsInCurrentEditor.length > 0) {
-        setDecorationOptions(textEditor, beansInCurrentEditor, endpointsInCurrentEditor);
+    const key = documentKey(textEditor.document.uri);
+    const beans: StaticBean[] = [];
+    const endpoints: StaticEndpoint[] = [];
+    for (const app of dashboard.appsProvider.manager.getAppList()) {
+        const symbols = symbolsByDocument(app)?.get(key);
+        beans.push(...(symbols?.beans ?? []).map(b => new StaticBean(b)));
+        endpoints.push(...(symbols?.mappings ?? []).map(m => new StaticEndpoint(m)));
     }
+    // Also applied when empty, to clear decorations of symbols that are gone.
+    setDecorationOptions(textEditor, beans, endpoints);
+}
+
+interface DocumentSymbols {
+    beans: lsp.SymbolInformation[];
+    mappings: lsp.SymbolInformation[];
+}
+
+// Keyed by the symbols object of an app, which is replaced on every load.
+const symbolsByDocumentCache = new WeakMap<object, Map<string, DocumentSymbols>>();
+
+/**
+ * The symbols of an app grouped by document, so that decorating an editor does not have
+ * to go through the symbols of all apps. Symbols can be located anywhere, e.g. in linked
+ * source folders, so the location of the app does not tell which documents it covers.
+ */
+function symbolsByDocument(app: BootApp): Map<string, DocumentSymbols> | undefined {
+    if (!app.symbols) {
+        return undefined;
+    }
+    let grouped = symbolsByDocumentCache.get(app.symbols);
+    if (!grouped) {
+        grouped = groupByDocument(app.symbols);
+        symbolsByDocumentCache.set(app.symbols, grouped);
+    }
+    return grouped;
+}
+
+function groupByDocument(symbols: DocumentSymbols): Map<string, DocumentSymbols> {
+    const grouped = new Map<string, DocumentSymbols>();
+    const symbolsOf = (symbol: lsp.SymbolInformation) => {
+        const key = documentKey(vscode.Uri.parse(symbol.location.uri));
+        let ofDocument = grouped.get(key);
+        if (!ofDocument) {
+            ofDocument = { beans: [], mappings: [] };
+            grouped.set(key, ofDocument);
+        }
+        return ofDocument;
+    };
+    symbols.beans.forEach(b => symbolsOf(b).beans.push(b));
+    symbols.mappings.forEach(m => symbolsOf(m).mappings.push(m));
+    return grouped;
+}
+
+export function documentKey(uri: vscode.Uri): string {
+    const path = process.platform === "win32" ? uri.path.toLowerCase() : uri.path;
+    return `${uri.scheme.toLowerCase()}://${uri.authority.toLowerCase()}${path}`;
 }
 
 export function init(context: vscode.ExtensionContext) {
@@ -36,14 +86,7 @@ export function init(context: vscode.ExtensionContext) {
     disposables.push(vscode.window.onDidChangeVisibleTextEditors((textEditors) => {
         textEditors.forEach(decorateEditor);
     }));
-    disposables.push(vscode.workspace.onDidSaveTextDocument(async (e) => {
-        if (e === vscode.window.activeTextEditor?.document) {
-            // TODO: magic number here because you have to wait STS-LS to update workspace symbols before querying it.
-            await sleep(1000);
-            await initSymbols();
-            decorateEditor(vscode.window.activeTextEditor);
-        }
-    }));
+    disposables.push(onDidChangeSymbols(() => vscode.window.visibleTextEditors.forEach(decorateEditor)));
     vscode.window.visibleTextEditors.forEach(decorateEditor);
 }
 
@@ -101,12 +144,4 @@ function getEndpointGutterHover(endpoint: StaticEndpoint) {
     );
     message.isTrusted = true;
     return message;
-}
-
-function isSameUriString(a: string, b: vscode.Uri): boolean {
-    const uriA = vscode.Uri.parse(a);
-
-    return process.platform === "win32" ?
-        uriA.path.toLowerCase() === b.path.toLowerCase() :
-        uriA.path === b.path;
 }

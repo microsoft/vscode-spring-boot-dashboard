@@ -4,7 +4,6 @@
 
 import * as vscode from "vscode";
 import { BootApp } from "../BootApp";
-import { initSymbols } from "../controllers/SymbolsController";
 import { LiveProcess } from "../models/liveProcess";
 import { StaticEndpoint } from "../models/StaticSymbolTypes";
 import { getContextPath, getPort } from "../models/stsApi";
@@ -136,9 +135,6 @@ export class MappingsDataProvider implements vscode.TreeDataProvider<TreeData> {
             // update context key
             vscode.commands.executeCommand("setContext", "spring.mappings:hasLiveProcess", liveProcesses.length > 0);
 
-            // Workaround to force update symbols info in case STS previous returns broken data.
-            await initSymbols(5000);
-
             const staticApps = Array.from(this.staticData.keys());
             const appsWithoutLiveProcess = staticApps.filter(app => !liveProcesses.find(lp => lp.appName === app.name));
             ret.push(...appsWithoutLiveProcess);
@@ -208,13 +204,15 @@ export class MappingsDataProvider implements vscode.TreeDataProvider<TreeData> {
     }
 
     public refreshStatic(app: BootApp, mappingsRaw: SymbolInformation[]) {
-        this.updateStaticData(app, mappingsRaw);
+        const mappings = mappingsRaw.map(raw => new StaticEndpoint(raw)).sort((a, b) => a.label.localeCompare(b.label));
+        this.staticData.set(app, mappings);
         this.onDidRefreshMappings.fire(undefined);
     }
 
-    public updateStaticData(app: BootApp, mappingsRaw: SymbolInformation[]) {
-        const mappings = mappingsRaw.map(raw => new StaticEndpoint(raw)).sort((a, b) => a.label.localeCompare(b.label));
-        this.staticData.set(app, mappings);
+    public removeStatic(app: BootApp) {
+        if (this.staticData.delete(app)) {
+            this.onDidRefreshMappings.fire(undefined);
+        }
     }
     public getMappingBySymbol(symbolLike: {
         location: vscode.Location;
