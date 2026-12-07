@@ -51,7 +51,7 @@ async function loadPending() {
             const [app] = pending;
             pending.delete(app);
             try {
-                const symbols = await requestWorkspaceSymbols(app.path);
+                const symbols = await requestWorkspaceSymbols(app.name);
                 // The app may have been removed while its symbols were requested.
                 if (dashboard.appsProvider.manager.getAppList().includes(app)) {
                     app.symbols = symbols;

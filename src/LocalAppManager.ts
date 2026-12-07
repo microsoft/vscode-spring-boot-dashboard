@@ -94,8 +94,14 @@ export class LocalAppManager {
             const current: BootApp | undefined = this._boot_projects.get(location);
             if (!isDeleted && entries && isBootAppClasspath(entries)) {
                 if (current) {
+                    const renamed = current.name !== name;
                     current.name = name;
                     current.classpath = entries;
+                    if (renamed) {
+                        // Symbols are requested by project name, so the old ones no longer apply,
+                        // and index updates for the new name may have arrived before this rename.
+                        loadSymbols([current]);
+                    }
                 } else {
                     const app = new BootApp(location, name, entries, AppState.INACTIVE);
                     this._boot_projects.set(location, app);

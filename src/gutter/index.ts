@@ -1,9 +1,10 @@
 import * as vscode from "vscode";
+import * as lsp from "vscode-languageclient";
+import { BootApp } from "../BootApp";
 import { onDidChangeSymbols } from "../controllers/SymbolsController";
 import { dashboard } from "../global";
 import { StaticBean, StaticEndpoint } from "../models/StaticSymbolTypes";
-import { isInFolder } from "../utils";
-import { protocol2CodeConverter, sanitizeFilePath } from "../symbolUtils";
+import { protocol2CodeConverter } from "../symbolUtils";
 
 let DECORATION_TYPE_BEAN: vscode.TextEditorDecorationType;
 let DECORATION_TYPE_ENDPOINT: vscode.TextEditorDecorationType;
@@ -14,18 +15,62 @@ function decorateEditor(textEditor: vscode.TextEditor) {
         return;
     }
 
-    const document = textEditor.document;
+    const key = documentKey(textEditor.document.uri);
     const beans: StaticBean[] = [];
     const endpoints: StaticEndpoint[] = [];
-    // Only the apps containing the document can hold symbols located in it.
     for (const app of dashboard.appsProvider.manager.getAppList()) {
-        if (app.symbols && isInFolder(document.uri.fsPath, sanitizeFilePath(app.path))) {
-            beans.push(...app.symbols.beans.filter(b => isSameUriString(b.location.uri, document.uri)).map(b => new StaticBean(b)));
-            endpoints.push(...app.symbols.mappings.filter(m => isSameUriString(m.location.uri, document.uri)).map(m => new StaticEndpoint(m)));
-        }
+        const symbols = symbolsByDocument(app)?.get(key);
+        beans.push(...(symbols?.beans ?? []).map(b => new StaticBean(b)));
+        endpoints.push(...(symbols?.mappings ?? []).map(m => new StaticEndpoint(m)));
     }
     // Also applied when empty, to clear decorations of symbols that are gone.
     setDecorationOptions(textEditor, beans, endpoints);
+}
+
+interface DocumentSymbols {
+    beans: lsp.SymbolInformation[];
+    mappings: lsp.SymbolInformation[];
+}
+
+// Keyed by the symbols object of an app, which is replaced on every load.
+const symbolsByDocumentCache = new WeakMap<object, Map<string, DocumentSymbols>>();
+
+/**
+ * The symbols of an app grouped by document, so that decorating an editor does not have
+ * to go through the symbols of all apps. Symbols can be located anywhere, e.g. in linked
+ * source folders, so the location of the app does not tell which documents it covers.
+ */
+function symbolsByDocument(app: BootApp): Map<string, DocumentSymbols> | undefined {
+    if (!app.symbols) {
+        return undefined;
+    }
+    let grouped = symbolsByDocumentCache.get(app.symbols);
+    if (!grouped) {
+        grouped = groupByDocument(app.symbols);
+        symbolsByDocumentCache.set(app.symbols, grouped);
+    }
+    return grouped;
+}
+
+function groupByDocument(symbols: DocumentSymbols): Map<string, DocumentSymbols> {
+    const grouped = new Map<string, DocumentSymbols>();
+    const symbolsOf = (symbol: lsp.SymbolInformation) => {
+        const key = documentKey(vscode.Uri.parse(symbol.location.uri));
+        let ofDocument = grouped.get(key);
+        if (!ofDocument) {
+            ofDocument = { beans: [], mappings: [] };
+            grouped.set(key, ofDocument);
+        }
+        return ofDocument;
+    };
+    symbols.beans.forEach(b => symbolsOf(b).beans.push(b));
+    symbols.mappings.forEach(m => symbolsOf(m).mappings.push(m));
+    return grouped;
+}
+
+export function documentKey(uri: vscode.Uri): string {
+    const path = process.platform === "win32" ? uri.path.toLowerCase() : uri.path;
+    return `${uri.scheme.toLowerCase()}://${uri.authority.toLowerCase()}${path}`;
 }
 
 export function init(context: vscode.ExtensionContext) {
@@ -99,12 +144,4 @@ function getEndpointGutterHover(endpoint: StaticEndpoint) {
     );
     message.isTrusted = true;
     return message;
-}
-
-function isSameUriString(a: string, b: vscode.Uri): boolean {
-    const uriA = vscode.Uri.parse(a);
-
-    return process.platform === "win32" ?
-        uriA.path.toLowerCase() === b.path.toLowerCase() :
-        uriA.path === b.path;
 }
