@@ -68,8 +68,9 @@ function groupByDocument(symbols: DocumentSymbols): Map<string, DocumentSymbols>
     return grouped;
 }
 
-function documentKey(uri: vscode.Uri): string {
-    return process.platform === "win32" ? uri.path.toLowerCase() : uri.path;
+export function documentKey(uri: vscode.Uri): string {
+    const path = process.platform === "win32" ? uri.path.toLowerCase() : uri.path;
+    return `${uri.scheme.toLowerCase()}://${uri.authority.toLowerCase()}${path}`;
 }
 
 export function init(context: vscode.ExtensionContext) {

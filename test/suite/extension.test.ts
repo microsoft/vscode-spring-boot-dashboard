@@ -5,6 +5,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { AppState } from "../../src/BootApp";
 import { dashboard } from "../../src/global";
+import { documentKey } from "../../src/gutter";
 import { StaticBean, StaticEndpoint } from "../../src/models/StaticSymbolTypes";
 import { isOlderVersion } from "../../src/models/stsApi";
 import { excludeTestMainClasses, isAlive } from "../../src/utils";
@@ -24,6 +25,36 @@ suite("Extension Test Suite", () => {
         assert.ok(!isOlderVersion("2.5.0", "2.5.0"));
         assert.ok(!isOlderVersion("2.5.2026120300", "2.5.0"));
         assert.ok(!isOlderVersion("3.0.0", "2.5.0"));
+    });
+
+    test("Normalizes gutter document keys across UNC servers, schemes, and Windows casing", () => {
+        assert.notStrictEqual(
+            documentKey(vscode.Uri.parse("file://server-a/share/app/Bean.java")),
+            documentKey(vscode.Uri.parse("file://server-b/share/app/Bean.java"))
+        );
+        assert.notStrictEqual(
+            documentKey(vscode.Uri.parse("file:///repo/Bean.java")),
+            documentKey(vscode.Uri.parse("git:/repo/Bean.java"))
+        );
+        assert.strictEqual(
+            documentKey(vscode.Uri.parse("FILE://SERVER-A/share/app/Bean.java")),
+            documentKey(vscode.Uri.parse("file://server-a/share/app/Bean.java"))
+        );
+        if (process.platform === "win32") {
+            assert.strictEqual(
+                documentKey(vscode.Uri.parse("file:///C:/Repo/Bean.java")),
+                documentKey(vscode.Uri.parse("file:///c%3A/repo/bean.java"))
+            );
+            assert.strictEqual(
+                documentKey(vscode.Uri.file("\\\\server-a\\share\\app\\Bean.java")),
+                documentKey(vscode.Uri.parse("file://SERVER-A/Share/App/bean.java"))
+            );
+        } else {
+            assert.notStrictEqual(
+                documentKey(vscode.Uri.parse("file:///repo/Bean.java")),
+                documentKey(vscode.Uri.parse("file:///repo/bean.java"))
+            );
+        }
     });
 
     test("Can detect the current process", () => {
