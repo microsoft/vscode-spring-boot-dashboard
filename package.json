@@ -629,7 +629,7 @@
     "@vscode/test-electron": "^3.1.0",
     "copy-webpack-plugin": "^14.0.0",
     "eslint": "^8.57.0",
-    "glob": "^13.0.6",
+    "glob": "^14.0.6",
     "json": "^11.0.0",
     "mocha": "^12.0.3",
     "ts-loader": "^9.6.2",
