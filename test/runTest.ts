@@ -25,10 +25,8 @@ async function main(): Promise<void> {
             shell: process.platform === 'win32'
         });
 
-        // The dashboard needs the `projectName:` workspace symbol filter, which is only in the
-        // pre-release of Spring Tools so far. The extension dependency alone would install the
-        // release version, so request the pre-release explicitly.
-        cp.spawnSync(cli, [...args, '--install-extension', 'vmware.vscode-spring-boot', '--pre-release'], {
+        // Use the stable Spring Tools release to test the version users receive.
+        cp.spawnSync(cli, [...args, '--install-extension', 'vmware.vscode-spring-boot'], {
             encoding: 'utf-8',
             stdio: 'inherit',
             shell: process.platform === 'win32'
