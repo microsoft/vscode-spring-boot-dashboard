@@ -4,6 +4,17 @@ All notable changes to the "vscode-spring-boot-dashboard" extension will be docu
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## 0.16.0
+### Added
+- Automatically update Beans, Endpoint Mappings, and gutter icons when a project's Spring index changes, without requiring a manual refresh. [#458](https://github.com/microsoft/vscode-spring-boot-dashboard/pull/458).
+
+### Changed
+- Load indexed beans and endpoint mappings per project, including linked source folders, for better responsiveness in large workspaces. Requires Spring Boot Tools 2.5.0 or later for static beans and endpoints; live data remains available with older versions. [#458](https://github.com/microsoft/vscode-spring-boot-dashboard/pull/458) [#460](https://github.com/microsoft/vscode-spring-boot-dashboard/pull/460).
+
+### Fixed
+- Remove stale beans and endpoint mappings when a project is removed. [#458](https://github.com/microsoft/vscode-spring-boot-dashboard/pull/458).
+- Avoid repeated system-wide process scans when checking whether a running app is still alive. [#450](https://github.com/microsoft/vscode-spring-boot-dashboard/pull/450).
+
 ## 0.15.0
 ### Added
 - Support custom Java main classes from `launch.json`, including library-provided main classes, scoped to the corresponding app. [#413](https://github.com/microsoft/vscode-spring-boot-dashboard/pull/413).
